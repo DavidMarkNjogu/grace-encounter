@@ -60,8 +60,8 @@ describe('parseRegistrationText', () => {
 describe('dedupeParsedEntries', () => {
   test('deduplicates within a single paste', () => {
     const entries = [
-      { name: 'John', phoneRaw: '0711111111', phoneCanonical: '254711111111', lineNumber: 1 },
-      { name: 'John Doe', phoneRaw: '+254711111111', phoneCanonical: '254711111111', lineNumber: 2 }
+      { name: 'John', phoneRaw: '0711111111', phoneCanonical: '254711111111', lineNumber: 1, originalListNumber: null },
+      { name: 'John Doe', phoneRaw: '+254711111111', phoneCanonical: '254711111111', lineNumber: 2, originalListNumber: null }
     ];
     
     const result = dedupeParsedEntries(entries);
