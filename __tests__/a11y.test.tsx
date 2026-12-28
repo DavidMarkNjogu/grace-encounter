@@ -15,6 +15,7 @@ describe("Accessibility (a11y)", () => {
         selfEmail="test@example.com"
         eventInfo={{ venue_name: "Test", venue_lat: 0, venue_lng: 0, faq: [] }}
         duplicates={[]}
+        teamMembers={[]}
       />
     );
     const results = await axe(container);
@@ -22,7 +23,7 @@ describe("Accessibility (a11y)", () => {
   });
 
   it("LoginPage should have no a11y violations", async () => {
-    const { container } = render(<LoginPage searchParams={{}} />);
+    const { container } = render(<LoginPage />);
     const results = await axe(container);
     expect(results).toHaveNoViolations();
   });

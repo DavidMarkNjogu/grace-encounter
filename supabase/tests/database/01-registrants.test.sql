@@ -8,20 +8,20 @@ SELECT plan(4);
 SELECT has_table('registrants', 'Table registrants exists');
 
 -- Set up test data
-INSERT INTO admin_users (email) VALUES ('testadmin@grace.com');
-INSERT INTO pickup_points (name, description) VALUES ('Test Point', 'Test Point Details');
+INSERT INTO admin_users (email, role) VALUES ('testadmin@grace.com', 'admin');
+INSERT INTO pickup_points (name) VALUES ('Test Point');
 
 -- Test 2: on delete set null for possible_duplicate_of
-WITH inserted_a AS (
-  INSERT INTO registrants (name, phone_raw, phone_canonical)
-  VALUES ('John Doe', '0700000001', '254700000001') RETURNING id
-),
-inserted_b AS (
-  INSERT INTO registrants (name, phone_raw, phone_canonical, possible_duplicate_of)
-  VALUES ('John Doe 2', '0700000002', '254700000002', (SELECT id FROM inserted_a)) RETURNING id
-)
+-- Separate statements: inside one WITH query the DELETE cannot see the rows it just inserted.
+INSERT INTO registrants (name, phone_raw, phone_canonical)
+VALUES ('John Doe', '0700000001', '254700000001');
+
+INSERT INTO registrants (name, phone_raw, phone_canonical, possible_duplicate_of)
+VALUES ('John Doe 2', '0700000002', '254700000002',
+  (SELECT id FROM registrants WHERE phone_canonical = '254700000001'));
+
 -- Delete A
-DELETE FROM registrants WHERE id = (SELECT id FROM inserted_a);
+DELETE FROM registrants WHERE phone_canonical = '254700000001';
 
 -- Assert B's possible_duplicate_of is null
 SELECT is(
