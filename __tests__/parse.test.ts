@@ -31,6 +31,10 @@ describe("parseRegistrationText", () => {
     const { entries, skipped } = parseRegistrationText(text);
     expect(entries).toHaveLength(2);
     expect(skipped).toHaveLength(0);
+    expect(entries.map((e) => [e.name, e.phoneCanonical, e.originalListNumber])).toEqual([
+      ["John Doe", "254712345678", 1],
+      ["Jane Smith", "254756789012", 2],
+    ]);
   });
 
   it("flags numbered entries with no phone for manual review", () => {
@@ -100,9 +104,9 @@ NoNumber Delta 0700000004
     expect(entries[0].originalListNumber).toBe(45);
     expect(entries[1].originalListNumber).toBe(23);
     expect(entries[2].originalListNumber).toBe(9999);
-    // Delta gets skipped because it has no number, but if we parsed it, it would be null.
-    // Let's assert length is 3 since un-numbered lines get dropped by the boundary regex.
-    expect(entries).toHaveLength(3);
+    // A line with a phone but no list number is still a person: kept, with a null number.
+    expect(entries).toHaveLength(4);
+    expect(entries[3].originalListNumber).toBeNull();
   });
 });
 
@@ -124,6 +128,13 @@ describe("dedupeParsedEntries", () => {
     // "No Phone Guy xyz" fails normalizeKePhone → invalid phone in parse, not in dedupe
     // so invalidPhone here should be 0 (parse already dropped it to skipped)
     expect(invalidPhone).toHaveLength(0);
+  });
+
+  it("sends a wrong-length phone to manual review instead of importing it", () => {
+    const { entries } = parseRegistrationText("712.Shilah yegon07986510455");
+    const { unique, invalidPhone } = dedupeParsedEntries(entries);
+    expect(unique).toHaveLength(0);
+    expect(invalidPhone).toHaveLength(1);
   });
 
   it("returns all entries as unique when there are no duplicates", () => {

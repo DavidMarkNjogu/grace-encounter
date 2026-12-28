@@ -65,7 +65,9 @@ export function parseRegistrationText(raw: string): {
 
   // Now we need to split lines that contain MULTIPLE entries fused together
   // e.g. "682 .mayaka 0715791021 383. Shem 0701251561"
-  const chunks: { text: string; lineNumber: number; isRealEntry: boolean }[] = [];
+  const chunks: { text: string; lineNumber: number }[] = [];
+  // A whole line with no phone may be a name whose phone is on the next line.
+  let nameOnlyLine: { text: string; lineNumber: number } | null = null;
 
   for (const lineObj of validLines) {
     const text = lineObj.text;
@@ -79,8 +81,15 @@ export function parseRegistrationText(raw: string): {
     
     while ((match = PHONE_RE.exec(text)) !== null) {
       matchCount++;
-      const chunkText = text.substring(lastIndex, match.index + match[0].length);
-      chunks.push({ text: chunkText.trim(), lineNumber: lineObj.lineNumber, isRealEntry: true });
+      const chunkText = text.substring(lastIndex, match.index + match[0].length).trim();
+      const hasName = cleanName(text.substring(lastIndex, match.index)) !== "";
+      if (nameOnlyLine && !hasName) {
+        chunks.pop();
+        chunks.push({ text: `${nameOnlyLine.text} ${chunkText}`, lineNumber: nameOnlyLine.lineNumber });
+      } else {
+        chunks.push({ text: chunkText, lineNumber: lineObj.lineNumber });
+      }
+      nameOnlyLine = null;
       lastIndex = match.index + match[0].length;
     }
     
@@ -91,7 +100,9 @@ export function parseRegistrationText(raw: string): {
        // It could be a person without a phone number, or garbage.
        // If there WERE phone numbers, the remainder might be a person with NO phone number, 
        // but typically it's just trailing junk. We'll add it anyway and let the next logic decide.
-       chunks.push({ text: remainder, lineNumber: lineObj.lineNumber, isRealEntry: true });
+       const chunk = { text: remainder, lineNumber: lineObj.lineNumber };
+       chunks.push(chunk);
+       nameOnlyLine = matchCount === 0 ? chunk : null;
     }
   }
 
@@ -110,15 +121,8 @@ export function parseRegistrationText(raw: string): {
     const phoneMatch = chunk.text.match(SINGLE_PHONE_RE);
 
     if (!phoneMatch) {
-      if (chunk.isRealEntry) {
-        // Person without a phone number
-        const name = cleanName(chunk.text);
-        if (name && name.length > 2) {
-           entries.push({ name, phoneRaw: "", phoneCanonical: null, lineNumber: chunk.lineNumber, originalListNumber });
-        } else {
-           skipped.push({ rawText: chunk.text, reason: "no_phone_found", lineNumber: chunk.lineNumber });
-        }
-      }
+      // register_person() rejects anyone without a phone, so send them to manual review.
+      skipped.push({ rawText: chunk.text, reason: "no_phone_found", lineNumber: chunk.lineNumber });
       continue;
     }
 
@@ -153,10 +157,8 @@ export function dedupeParsedEntries(entries: ParsedEntry[]): DedupeResult {
 
   for (const entry of entries) {
     if (!entry.phoneCanonical) {
-      // If it doesn't have a phone, we still want to import it!
-      // The user said: "Default: no phone in paste -> always treat as new/unmatched"
-      // So they are inherently "unique" and not invalid!
-      // wait, unique is constructed at the end.
+      // The database rejects these, so they go to manual review instead of being lost.
+      invalidPhone.push(entry);
       continue;
     }
     if (seen.has(entry.phoneCanonical)) {
@@ -166,13 +168,5 @@ export function dedupeParsedEntries(entries: ParsedEntry[]): DedupeResult {
     seen.set(entry.phoneCanonical, entry);
   }
   
-  // Add phoneless entries to the unique array
-  const uniqueList = Array.from(seen.values());
-  for (const entry of entries) {
-    if (!entry.phoneCanonical) {
-       uniqueList.push(entry);
-    }
-  }
-
-  return { unique: uniqueList, invalidPhone, duplicatesWithinPaste };
+  return { unique: Array.from(seen.values()), invalidPhone, duplicatesWithinPaste };
 }
