@@ -37,6 +37,15 @@ describe("parseRegistrationText", () => {
     ]);
   });
 
+  it.each([
+    ["a phone with its own list number", "2. Mary\n3. 0712345678"],
+    ["an unnumbered message in between", "2. Mary\nSee you all there\n0712345678"],
+  ])("does not guess whose phone it is: %s", (_case, text) => {
+    const { entries, skipped } = parseRegistrationText(text);
+    expect(entries).toHaveLength(0);
+    expect(skipped.map((s) => s.rawText)).toEqual(text.split("\n"));
+  });
+
   it("flags numbered entries with no phone for manual review", () => {
     const text = `
 1. John Doe (no phone)

@@ -66,7 +66,7 @@ export function parseRegistrationText(raw: string): {
   // Now we need to split lines that contain MULTIPLE entries fused together
   // e.g. "682 .mayaka 0715791021 383. Shem 0701251561"
   const chunks: { text: string; lineNumber: number }[] = [];
-  // A whole line with no phone may be a name whose phone is on the next line.
+  // A numbered line with no phone may be a name whose phone is on the next line.
   let nameOnlyLine: { text: string; lineNumber: number } | null = null;
 
   for (const lineObj of validLines) {
@@ -82,8 +82,9 @@ export function parseRegistrationText(raw: string): {
     while ((match = PHONE_RE.exec(text)) !== null) {
       matchCount++;
       const chunkText = text.substring(lastIndex, match.index + match[0].length).trim();
-      const hasName = cleanName(text.substring(lastIndex, match.index)) !== "";
-      if (nameOnlyLine && !hasName) {
+      // Join only a bare phone: a name or another list number means a different person.
+      const isBarePhone = !/[\p{L}\d]/u.test(text.substring(lastIndex, match.index));
+      if (nameOnlyLine && isBarePhone) {
         chunks.pop();
         chunks.push({ text: `${nameOnlyLine.text} ${chunkText}`, lineNumber: nameOnlyLine.lineNumber });
       } else {
@@ -102,7 +103,7 @@ export function parseRegistrationText(raw: string): {
        // but typically it's just trailing junk. We'll add it anyway and let the next logic decide.
        const chunk = { text: remainder, lineNumber: lineObj.lineNumber };
        chunks.push(chunk);
-       nameOnlyLine = matchCount === 0 ? chunk : null;
+       nameOnlyLine = matchCount === 0 && LIST_NUMBER_EXTRACT_RE.test(remainder) ? chunk : null;
     }
   }
 
